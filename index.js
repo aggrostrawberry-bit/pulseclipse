@@ -2,6 +2,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Client, Events, GatewayIntentBits, SlashCommandBuilder } = require('discord.js');
 
+// Load .env for local runs only. On the host, variables come from the host settings.
+const ENV_FILE = path.join(__dirname, '.env');
+if (fs.existsSync(ENV_FILE) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(ENV_FILE);
+}
+
 const ALLOWED_USER_IDS = new Set(['853997555649347606', '758867132896510002']);
 const GWM_ALLOWED_USER_IDS = new Set([
   '853997555649347606',
