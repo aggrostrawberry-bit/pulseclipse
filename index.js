@@ -1,6 +1,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { Client, Events, GatewayIntentBits, SlashCommandBuilder } = require('discord.js');
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  SlashCommandBuilder,
+} = require('discord.js');
 
 // Load .env for local runs only. On the host, variables come from the host settings.
 const ENV_FILE = path.join(__dirname, '.env');
@@ -236,6 +245,77 @@ async function handleGwm(message, text) {
   await status.edit(`Done. Sent: ${sent}. Failed (DMs closed or other error): ${failed}.`);
 }
 
+async function handlePurify(message) {
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('purify_confirm').setLabel('Confirm').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('purify_cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+  );
+
+  const prompt = await message.reply({
+    content:
+      'This will delete EVERY channel and EVERY role in this server. This cannot be undone. Click Confirm to continue.',
+    components: [row],
+  });
+
+  let click;
+  try {
+    click = await prompt.awaitMessageComponent({
+      filter: (i) => i.user.id === message.author.id,
+      time: 60_000,
+    });
+  } catch (error) {
+    await prompt.edit({ content: 'Confirmation timed out. Nothing was deleted.', components: [] }).catch(() => {});
+    return;
+  }
+
+  if (click.customId !== 'purify_confirm') {
+    await click.update({ content: 'Cancelled. Nothing was deleted.', components: [] });
+    return;
+  }
+
+  await click.update({ content: 'Purifying server...', components: [] });
+
+  const guild = message.guild;
+  const roles = guild.roles.cache.filter((r) => r.id !== guild.id && !r.managed);
+  const channels = guild.channels.cache;
+  const currentChannelId = message.channelId;
+
+  let rolesDeleted = 0;
+  let rolesFailed = 0;
+  const sortedRoles = [...roles.values()].sort((a, b) => b.position - a.position);
+  for (const role of sortedRoles) {
+    try {
+      await role.delete('Purify command');
+      rolesDeleted++;
+    } catch (error) {
+      rolesFailed++;
+    }
+  }
+
+  let channelsDeleted = 0;
+  let channelsFailed = 0;
+  // Delete normal channels first, then categories, and the command channel last.
+  const isLast = (c) => c.id === currentChannelId;
+  const orderedChannels = [...channels.values()].sort((a, b) => {
+    if (isLast(a)) return 1;
+    if (isLast(b)) return -1;
+    return (a.type === ChannelType.GuildCategory ? 1 : 0) - (b.type === ChannelType.GuildCategory ? 1 : 0);
+  });
+
+  for (const channel of orderedChannels) {
+    try {
+      await channel.delete('Purify command');
+      channelsDeleted++;
+    } catch (error) {
+      channelsFailed++;
+    }
+  }
+
+  console.log(
+    `Purify in "${guild.name}" (${guild.id}) by ${message.author.id}: roles deleted ${rolesDeleted}, failed ${rolesFailed}; channels deleted ${channelsDeleted}, failed ${channelsFailed}.`,
+  );
+}
+
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
 
@@ -243,9 +323,10 @@ client.on(Events.MessageCreate, async (message) => {
   const lower = trimmed.toLowerCase();
   const isSetRole = lower === '?setrole' || lower.startsWith('?setrole ');
   const isGwm = lower === '?gwm' || lower.startsWith('?gwm ');
-  if (!isSetRole && !isGwm) return;
+  const isPurify = lower === '?purify' || lower.startsWith('?purify ');
+  if (!isSetRole && !isGwm && !isPurify) return;
 
-  const allowedIds = isSetRole ? ALLOWED_USER_IDS : GWM_ALLOWED_USER_IDS;
+  const allowedIds = isGwm ? GWM_ALLOWED_USER_IDS : ALLOWED_USER_IDS;
   if (!allowedIds.has(message.author.id)) {
     await message.reply('You cannot use this command.');
     return;
@@ -257,8 +338,10 @@ client.on(Events.MessageCreate, async (message) => {
 
   if (isSetRole) {
     await handleSetRole(message, trimmed.slice('?setrole'.length).trim());
-  } else {
+  } else if (isGwm) {
     await handleGwm(message, trimmed.slice('?gwm'.length).trim());
+  } else if (isPurify) {
+    await handlePurify(message);
   }
 });
 
