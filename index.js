@@ -2,12 +2,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   ActionRowBuilder,
+  ApplicationIntegrationType,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
   Client,
   Events,
   GatewayIntentBits,
+  InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
 } = require('discord.js');
@@ -119,7 +121,14 @@ async function checkAllGuilds() {
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   try {
-    await readyClient.application.commands.set(commands.map((command) => command.toJSON()));
+    // Show the commands in servers and in DMs with the bot.
+    await readyClient.application.commands.set(
+      commands.map((command) => ({
+        ...command.toJSON(),
+        integration_types: [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall],
+        contexts: [InteractionContextType.Guild, InteractionContextType.BotDM],
+      })),
+    );
     console.log('Slash commands are ready.');
   } catch (error) {
     console.error('Could not set slash commands:', error);
