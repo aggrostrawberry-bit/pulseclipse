@@ -121,12 +121,17 @@ async function checkAllGuilds() {
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   try {
-    // Show the commands in servers and in DMs with the bot.
+    // Show the commands in servers, in DMs with the bot, and in private DMs
+    // where the user installed the app.
     await readyClient.application.commands.set(
       commands.map((command) => ({
         ...command.toJSON(),
         integration_types: [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall],
-        contexts: [InteractionContextType.Guild, InteractionContextType.BotDM],
+        contexts: [
+          InteractionContextType.Guild,
+          InteractionContextType.BotDM,
+          InteractionContextType.PrivateChannel,
+        ],
       })),
     );
     console.log('Slash commands are ready.');
@@ -188,6 +193,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
             flags: MessageFlags.Ephemeral,
           });
         }
+      } else if (!interaction.guild) {
+        // DM or group DM: reply with the text so it shows in that chat.
+        await interaction.reply(text);
       } else {
         await interaction.channel.send(text);
         await interaction.reply({ content: 'Sent.', flags: MessageFlags.Ephemeral });
