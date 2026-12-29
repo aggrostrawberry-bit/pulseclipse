@@ -8,6 +8,7 @@ const {
   Client,
   Events,
   GatewayIntentBits,
+  MessageFlags,
   SlashCommandBuilder,
 } = require('discord.js');
 
@@ -67,6 +68,15 @@ const commands = [
     .setDescription('Roll a dice')
     .addIntegerOption((option) =>
       option.setName('sides').setDescription('Number of sides (default 6)').setMinValue(2).setMaxValue(1000),
+    ),
+  new SlashCommandBuilder()
+    .setName('say')
+    .setDescription('Make the bot send a message')
+    .addStringOption((option) =>
+      option.setName('message').setDescription('The text to send').setRequired(true).setMaxLength(2000),
+    )
+    .addUserOption((option) =>
+      option.setName('user').setDescription('Optional: send it as a DM to this user instead of here'),
     ),
 ];
 
@@ -153,6 +163,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const sides = interaction.options.getInteger('sides') ?? 6;
       const result = Math.floor(Math.random() * sides) + 1;
       await interaction.reply(`You rolled a ${result} (d${sides}).`);
+    } else if (interaction.commandName === 'say') {
+      const text = interaction.options.getString('message');
+      const target = interaction.options.getUser('user');
+      if (target) {
+        try {
+          await target.send(text);
+          await interaction.reply({
+            content: `Sent a DM to ${target.username}.`,
+            flags: MessageFlags.Ephemeral,
+          });
+        } catch (error) {
+          await interaction.reply({
+            content: 'I could not send a DM to that user. Their DMs may be closed.',
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+      } else {
+        await interaction.channel.send(text);
+        await interaction.reply({ content: 'Sent.', flags: MessageFlags.Ephemeral });
+      }
     }
   } catch (error) {
     console.error('Command failed:', error);
