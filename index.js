@@ -8,6 +8,7 @@ const {
   Client,
   Events,
   GatewayIntentBits,
+  MessageFlags,
   SlashCommandBuilder,
 } = require('discord.js');
 
@@ -168,13 +169,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (target) {
         try {
           await target.send(text);
-          await interaction.reply(`Sent a DM to ${target.username}.`);
+          await interaction.reply({
+            content: `Sent a DM to ${target.username}.`,
+            flags: MessageFlags.Ephemeral,
+          });
         } catch (error) {
-          await interaction.reply('I could not send a DM to that user. Their DMs may be closed.');
+          await interaction.reply({
+            content: 'I could not send a DM to that user. Their DMs may be closed.',
+            flags: MessageFlags.Ephemeral,
+          });
         }
       } else {
         await interaction.channel.send(text);
-        await interaction.reply('Sent.');
+        await interaction.reply({ content: 'Sent.', flags: MessageFlags.Ephemeral });
       }
     }
   } catch (error) {
